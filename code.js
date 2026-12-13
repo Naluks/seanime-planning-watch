@@ -17,7 +17,8 @@ function init() {
                 return fallback
             }
         }
-        const prefs = Object.assign({ staleDays: 30 }, load("prefs", {}))
+        const prefs = Object.assign({ staleDays: 30, orders: {} }, load("prefs", {}))
+        if (!prefs.orders) prefs.orders = {}
         let ignored = load("ignored", {})
         let seen = load("seen", {}) // media id -> last known AniList airing status (to notice changes)
         let notes = load("notes", {}) // media id -> { type: "start" | "finish", at }
@@ -52,6 +53,10 @@ function init() {
             return out
         }
 
+        function dateNum(d) {
+            return d && d.year ? Number(d.year) * 10000 + (Number(d.month) || 0) * 100 + (Number(d.day) || 0) : 0
+        }
+
         function card(entry) {
             const m = entry.media
             const t = m.title || {}
@@ -71,6 +76,9 @@ function init() {
                 format: String(m.format || ""),
                 aired: aired,
                 year: startYear,
+                start: dateNum(m.startDate),
+                end: dateNum(m.endDate),
+                mean: Number(m.meanScore) || 0,
             }
         }
 
@@ -181,7 +189,7 @@ function init() {
                 staleError = getToken() ? String(e && e.message ? e.message : e) : "Seanime has no AniList token, log in to AniList first."
             }
             const n = counts()
-            return { airing: airing, finished: finished, stale: stale, staleError: staleError, staleDays: prefs.staleDays, ignoredCount: Object.keys(ignored).length, newStart: n.start, newFinish: n.finish }
+            return { airing: airing, finished: finished, stale: stale, staleError: staleError, staleDays: prefs.staleDays, orders: prefs.orders, ignoredCount: Object.keys(ignored).length, newStart: n.start, newFinish: n.finish }
         }
 
         function setStatus(id, status) {
@@ -227,6 +235,7 @@ function init() {
                 + "</style></head><body>"
                 + "<h1>Planning Watch</h1><div class=\"sub\">Planning anime that started airing or finished airing, and entries you stopped touching.</div>"
                 + "<div class=\"tabs\"><div class=\"tab on\" id=\"t1\" data-tab=\"airing\"></div><div class=\"tab\" id=\"t2\" data-tab=\"finished\"></div><div class=\"tab\" id=\"t3\" data-tab=\"stale\"></div><span class=\"sp\"></span>"
+                + "<span>Order <select id=\"ord\"></select></span>"
                 + "<span id=\"daysBox\" style=\"display:none\">Untouched for <select id=\"days\"><option>7</option><option>14</option><option>30</option><option>60</option><option>90</option><option>180</option></select> days</span>"
                 + "<button id=\"reload\">Refresh</button><button id=\"unign\" style=\"display:none\"></button></div>"
                 + "<div id=\"out\"><div class=\"note\">Loading...</div></div>"
@@ -254,7 +263,14 @@ function init() {
                 + "['t1','t2','t3'].forEach(function(id){var e=document.getElementById(id);e.className='tab'+(e.dataset.tab===tab?' on':'')});"
                 + "document.getElementById('daysBox').style.display=tab==='stale'?'inline':'none';document.getElementById('days').value=String(D.staleDays);"
                 + "var u=document.getElementById('unign');u.style.display=D.ignoredCount?'inline-block':'none';u.textContent='Show ignored ('+D.ignoredCount+')';"
-                + "var list=D[tab],o=document.getElementById('out');"
+                + "var OPT={airing:[['new','Newest start date'],['old','Oldest start date'],['title','Title A-Z'],['eps','Most episodes out'],['score','Highest score']],finished:[['fin','Most recently finished'],['finold','Oldest finished'],['new','Newest start date'],['old','Oldest start date'],['title','Title A-Z'],['score','Highest score']],stale:[['most','Most days untouched'],['least','Fewest days untouched']]};"
+                + "var DEF={airing:'new',finished:'fin',stale:'most'};"
+                + "var cur=(D.orders&&D.orders[tab])||DEF[tab],os=document.getElementById('ord');"
+                + "os.innerHTML=OPT[tab].map(function(x){return '<option value=\"'+x[0]+'\"'+(x[0]===cur?' selected':'')+'>'+x[1]+'</option>'}).join('');"
+                + "var list=D[tab].slice();"
+                + "var key={new:function(c){return -(c.start||c.year*10000)},old:function(c){return c.start||c.year*10000||99999999},title:function(c){return c.title.toLowerCase()},eps:function(c){return -c.aired},score:function(c){return -c.mean},fin:function(c){return -(c.end||c.start||0)},finold:function(c){return c.end||c.start||99999999},most:function(c){return -c.days},least:function(c){return c.days}}[cur];"
+                + "list.sort(function(a,b){var na=a.note?0:1,nb=b.note?0:1;if(na!==nb)return na-nb;var x=key(a),y=key(b);return x<y?-1:x>y?1:0;});"
+                + "var o=document.getElementById('out');"
                 + "if(tab==='stale'&&D.staleError){o.innerHTML='<div class=\"note err\">Could not check stale entries: '+esc(D.staleError)+'</div>';return;}"
                 + "if(!list.length){o.innerHTML='<div class=\"note\">'+(tab==='airing'?'No Planning anime are airing right now.':tab==='finished'?'Nothing on your Planning list has finished airing.':'Nothing has been untouched for '+D.staleDays+' days.')+'</div>';return;}"
                 + "o.innerHTML='<div class=\"grid\">'+list.map(function(c){return item(c,tab)}).join('')+'</div>';}"
@@ -267,6 +283,7 @@ function init() {
                 + "window.webview.send('pw:act',{a:t.dataset.a,id:Number(t.dataset.id)});});"
                 + "document.addEventListener('mouseover',function(e){var c=e.target.closest('.it[data-note]');if(!c||!c.dataset.note)return;"
                 + "var id=Number(c.dataset.id);c.dataset.note='';c.className='it';window.webview.send('pw:seen',{id:id});});"
+                + "document.getElementById('ord').addEventListener('change',function(e){D.orders=D.orders||{};D.orders[tab]=e.target.value;draw();window.webview.send('pw:order',{tab:tab,v:e.target.value});});"
                 + "document.getElementById('days').addEventListener('change',function(e){window.webview.send('pw:days',{days:Number(e.target.value)});});"
                 + "window.webview.send('pw:ready',{});"
                 + "</script></body></html>"
@@ -359,6 +376,12 @@ function init() {
         wv.channel.on("pw:reload", () => {
             try { $anilist.refreshAnimeCollection() } catch (e) {}
             push()
+        })
+        wv.channel.on("pw:order", (p) => {
+            if (p && /^(airing|finished|stale)$/.test(String(p.tab)) && /^[a-z]+$/.test(String(p.v))) {
+                prefs.orders[p.tab] = String(p.v)
+                savePrefs()
+            }
         })
         wv.channel.on("pw:days", (p) => {
             const d = Number(p && p.days)

@@ -22,3 +22,4 @@ Note: Seanime only passes data to plugin pages while an AniList account is logge
 ## Changelog
 
 - 1.1.0: Started releasing now holds only airing shows, with a new Finished airing tab. Green/blue number bubbles on the sidebar icon and tabs, flashing card borders, cleared by hovering.
+- 1.2.0: Order menu on every tab (start date, finish date, title, episodes, score; stale by days up or down). Your choice is remembered.
