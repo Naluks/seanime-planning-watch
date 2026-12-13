@@ -1,0 +1,23 @@
+{
+  "id": "planning-watch",
+  "name": "Planning Watch",
+  "version": "1.0.0",
+  "manifestURI": "https://raw.githubusercontent.com/Naluks/seanime-planning-watch/main/planning-watch.json",
+  "language": "javascript",
+  "type": "plugin",
+  "description": "A page with a sidebar icon that flags Planning anime that have started releasing, and Watching/Paused entries you have not touched for a while, with drop and resume buttons.",
+  "author": "Naluks",
+  "icon": "https://raw.githubusercontent.com/Naluks/seanime-planning-watch/main/icon.png",
+  "website": "https://github.com/Naluks/seanime-planning-watch",
+  "readme": "https://raw.githubusercontent.com/Naluks/seanime-planning-watch/main/README.md",
+  "notes": "Only changes your AniList when you press Drop, Pause, Resume or Start watching.",
+  "lang": "multi",
+  "payloadURI": "https://raw.githubusercontent.com/Naluks/seanime-planning-watch/main/code.js",
+  "plugin": {
+    "version": "1",
+    "permissions": {
+      "scopes": ["storage", "anilist", "database", "anilist-token"],
+      "allow": {}
+    }
+  }
+}
