@@ -19,6 +19,14 @@ function init() {
         }
         const prefs = Object.assign({ staleDays: 30 }, load("prefs", {}))
         let ignored = load("ignored", {})
+        let seen = load("seen", {}) // media id -> last known AniList airing status (to notice changes)
+        let notes = load("notes", {}) // media id -> { type: "start" | "finish", at }
+        let baselined = !!load("baselined", false)
+        function saveNotes() {
+            $storage.set("seen", seen)
+            $storage.set("notes", notes)
+            $storage.set("baselined", true)
+        }
         function savePrefs() { $storage.set("prefs", prefs) }
         function saveIgnored() { $storage.set("ignored", ignored) }
 
@@ -86,17 +94,74 @@ function init() {
             return map
         }
 
+        // Notice shows that started or finished airing since the last look
+        function detect() {
+            const entries = collectionEntries()
+            let changed = false
+            const first = !baselined
+            entries.forEach((e) => {
+                const c = card(e)
+                const prev = seen[c.id]
+                if (!first && prev && prev !== c.mediaStatus && c.listStatus !== "DROPPED") {
+                    if (c.listStatus === "PLANNING" && prev === "NOT_YET_RELEASED" && (c.mediaStatus === "RELEASING" || c.mediaStatus === "FINISHED")) {
+                        notes[c.id] = { type: "start", at: Date.now() }
+                        changed = true
+                    }
+                    else if (prev === "RELEASING" && c.mediaStatus === "FINISHED") {
+                        notes[c.id] = { type: "finish", at: Date.now() }
+                        changed = true
+                    }
+                }
+                if (prev !== c.mediaStatus) {
+                    seen[c.id] = c.mediaStatus
+                    changed = true
+                }
+            })
+            // forget notifications of anime that left your list
+            const ids = {}
+            entries.forEach((e) => { ids[Number(e.media.id)] = true })
+            Object.keys(notes).forEach((k) => {
+                if (!ids[Number(k)]) {
+                    delete notes[k]
+                    changed = true
+                }
+            })
+            if (first || changed) {
+                baselined = true
+                saveNotes()
+            }
+            return changed
+        }
+
+        function counts() {
+            let start = 0
+            let finish = 0
+            Object.keys(notes).forEach((k) => {
+                if (ignored[k]) return
+                if (notes[k].type === "start") start++
+                else if (notes[k].type === "finish") finish++
+            })
+            return { start: start, finish: finish }
+        }
+
         function build() {
             const entries = collectionEntries()
-            const started = []
+            const airing = []
+            const finished = []
             const candidates = []
             for (let i = 0; i < entries.length; i++) {
-                const e = entries[i]
-                const c = card(e)
-                if (c.listStatus === "PLANNING" && (c.mediaStatus === "RELEASING" || c.mediaStatus === "FINISHED") && !ignored[c.id]) started.push(c)
-                else if ((c.listStatus === "CURRENT" || c.listStatus === "PAUSED") && !ignored[c.id]) candidates.push(c)
+                const c = card(entries[i])
+                if (ignored[c.id]) continue
+                const note = notes[c.id]
+                c.note = note ? note.type : ""
+                if (c.listStatus === "PLANNING" && c.mediaStatus === "RELEASING") airing.push(c)
+                else if (c.listStatus === "PLANNING" && c.mediaStatus === "FINISHED") finished.push(c)
+                else if (c.note === "finish") finished.push(c)
+                if (c.listStatus === "CURRENT" || c.listStatus === "PAUSED") candidates.push(c)
             }
-            started.sort((a, b) => (a.mediaStatus === b.mediaStatus ? b.year - a.year : a.mediaStatus === "RELEASING" ? -1 : 1))
+            const byNote = (a, b) => (a.note ? 0 : 1) - (b.note ? 0 : 1) || b.year - a.year
+            airing.sort(byNote)
+            finished.sort(byNote)
             let stale = []
             let staleError = ""
             try {
@@ -104,8 +169,10 @@ function init() {
                 candidates.forEach((c) => {
                     const d = ages[c.id]
                     if (d !== undefined && d >= prefs.staleDays) {
-                        c.days = d
-                        stale.push(c)
+                        const copy = Object.assign({}, c)
+                        copy.days = d
+                        copy.note = ""
+                        stale.push(copy)
                     }
                 })
                 stale.sort((a, b) => b.days - a.days)
@@ -113,7 +180,8 @@ function init() {
             catch (e) {
                 staleError = getToken() ? String(e && e.message ? e.message : e) : "Seanime has no AniList token, log in to AniList first."
             }
-            return { started: started, stale: stale, staleError: staleError, staleDays: prefs.staleDays, ignoredCount: Object.keys(ignored).length }
+            const n = counts()
+            return { airing: airing, finished: finished, stale: stale, staleError: staleError, staleDays: prefs.staleDays, ignoredCount: Object.keys(ignored).length, newStart: n.start, newFinish: n.finish }
         }
 
         function setStatus(id, status) {
@@ -143,50 +211,62 @@ function init() {
                 + ":root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;padding:1.25rem 1.5rem 3rem;background:transparent;color:#e4e4e7;font:14px/1.4 Inter,system-ui,sans-serif}"
                 + "h1{font-size:1.6rem;margin:0 0 .25rem}.sub{color:#a1a1aa;margin-bottom:1rem}"
                 + ".tabs{display:flex;gap:.5rem;margin:1rem 0;flex-wrap:wrap;align-items:center}"
-                + ".tab{padding:.45rem .9rem;border-radius:.6rem;background:rgba(255,255,255,.06);cursor:pointer;border:1px solid rgba(255,255,255,.08)}.tab.on{background:#6152df;border-color:#6152df;color:#fff}"
-                + ".sp{flex:1}select,button{font:inherit;color:#e4e4e7;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);border-radius:.5rem;padding:.35rem .6rem;cursor:pointer}"
+                + ".tab{position:relative;padding:.45rem .9rem;border-radius:.6rem;background:rgba(255,255,255,.06);cursor:pointer;border:1px solid rgba(255,255,255,.08);display:flex;align-items:center;gap:.5rem}.tab.on{background:#6152df;border-color:#6152df;color:#fff}"
+                + ".bub{min-width:1.25rem;height:1.25rem;padding:0 .35rem;border-radius:9999px;font-size:.72rem;font-weight:800;display:inline-flex;align-items:center;justify-content:center;color:#fff;box-shadow:0 0 0 2px rgba(0,0,0,.35)}.bub.g{background:#22c55e}.bub.b{background:#3b82f6}"
+                + ".sp{flex:1}select,button,label{font:inherit;color:#fff}select,button{background:#18181b;border:1px solid rgba(255,255,255,.18);border-radius:.5rem;padding:.35rem .6rem;cursor:pointer}select option{background:#000;color:#fff}"
                 + ".grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(25rem,1fr));gap:1rem}"
-                + ".it{display:flex;gap:.9rem;padding:.7rem;border-radius:.8rem;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07)}"
+                + ".it{display:flex;gap:.9rem;padding:.7rem;border-radius:.8rem;background:rgba(255,255,255,.04);border:2px solid rgba(255,255,255,.07)}"
+                + "@keyframes fg{0%,100%{border-color:rgba(34,197,94,.25);box-shadow:0 0 0 0 rgba(34,197,94,0)}50%{border-color:#22c55e;box-shadow:0 0 14px 1px rgba(34,197,94,.55)}}"
+                + "@keyframes fb{0%,100%{border-color:rgba(59,130,246,.25);box-shadow:0 0 0 0 rgba(59,130,246,0)}50%{border-color:#3b82f6;box-shadow:0 0 14px 1px rgba(59,130,246,.55)}}"
+                + ".it.n-start{animation:fg 1.3s ease-in-out infinite}.it.n-finish{animation:fb 1.3s ease-in-out infinite}"
                 + ".it img{width:5.2rem;height:7.4rem;object-fit:cover;border-radius:.5rem;flex:none;background:#161616;cursor:pointer}"
                 + ".bd{display:flex;flex-direction:column;gap:.25rem;min-width:0;flex:1}.ti{font-weight:600;color:#fff;cursor:pointer;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.ti:hover{text-decoration:underline}"
-                + ".meta{color:#a1a1aa;font-size:.8rem}.pill{display:inline-block;padding:.1rem .5rem;border-radius:9999px;font-size:.72rem;font-weight:700;background:rgba(97,82,223,.3);color:#c4b9ff;margin-right:.3rem}.pill.g{background:rgba(34,197,94,.25);color:#86efac}.pill.o{background:rgba(245,158,11,.25);color:#fcd34d}"
-                + ".ac{display:flex;gap:.4rem;margin-top:auto;flex-wrap:wrap}.ac button{font-size:.78rem;padding:.25rem .55rem}.ac button:hover{background:rgba(255,255,255,.16)}"
+                + ".meta{color:#a1a1aa;font-size:.8rem}.pill{display:inline-block;padding:.1rem .5rem;border-radius:9999px;font-size:.72rem;font-weight:700;background:rgba(97,82,223,.3);color:#c4b9ff;margin-right:.3rem}.pill.g{background:rgba(34,197,94,.25);color:#86efac}.pill.o{background:rgba(245,158,11,.25);color:#fcd34d}.pill.b{background:rgba(59,130,246,.25);color:#93c5fd}"
+                + ".ac{display:flex;gap:.4rem;margin-top:auto;flex-wrap:wrap}.ac button{font-size:.78rem;padding:.25rem .55rem}.ac button:hover,button:hover{background:#27272a}"
                 + ".note{padding:2rem 0;color:#a1a1aa}.err{color:#fca5a5}"
                 + "</style></head><body>"
-                + "<h1>Planning Watch</h1><div class=\"sub\">Planning anime that have started airing, and entries you stopped touching.</div>"
-                + "<div class=\"tabs\"><div class=\"tab on\" id=\"t1\" data-tab=\"started\"></div><div class=\"tab\" id=\"t2\" data-tab=\"stale\"></div><span class=\"sp\"></span>"
+                + "<h1>Planning Watch</h1><div class=\"sub\">Planning anime that started airing or finished airing, and entries you stopped touching.</div>"
+                + "<div class=\"tabs\"><div class=\"tab on\" id=\"t1\" data-tab=\"airing\"></div><div class=\"tab\" id=\"t2\" data-tab=\"finished\"></div><div class=\"tab\" id=\"t3\" data-tab=\"stale\"></div><span class=\"sp\"></span>"
                 + "<span id=\"daysBox\" style=\"display:none\">Untouched for <select id=\"days\"><option>7</option><option>14</option><option>30</option><option>60</option><option>90</option><option>180</option></select> days</span>"
                 + "<button id=\"reload\">Refresh</button><button id=\"unign\" style=\"display:none\"></button></div>"
                 + "<div id=\"out\"><div class=\"note\">Loading...</div></div>"
                 + "<script>"
-                + "var D=null,tab='started';"
+                + "var D=null,tab='airing';"
                 + "function esc(s){return String(s).replace(/[&<>\"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[c]})}"
                 + "function fmt(f){return ({TV:'TV',TV_SHORT:'TV short',MOVIE:'Movie',SPECIAL:'Special',OVA:'OVA',ONA:'ONA'})[f]||f}"
+                + "var LS={PLANNING:'Planning',CURRENT:'Watching',PAUSED:'Paused',COMPLETED:'Completed',REPEATING:'Rewatching',DROPPED:'Dropped'};"
                 + "function item(c,kind){var p=[];"
-                + "if(kind==='started'){p.push(c.mediaStatus==='RELEASING'?'<span class=\"pill g\">Airing</span>':'<span class=\"pill\">Finished</span>');}"
+                + "if(kind==='airing'){p.push('<span class=\"pill g\">Airing</span>');}"
+                + "else if(kind==='finished'){p.push('<span class=\"pill b\">Finished airing</span>');if(c.listStatus!=='PLANNING')p.push('<span class=\"pill\">'+(LS[c.listStatus]||c.listStatus)+'</span>');}"
                 + "else{p.push('<span class=\"pill o\">'+c.days+' days</span><span class=\"pill\">'+(c.listStatus==='PAUSED'?'Paused':'Watching')+'</span>');}"
+                + "if(c.note==='start')p.push('<span class=\"pill g\">Just started airing</span>');if(c.note==='finish')p.push('<span class=\"pill b\">Just finished airing</span>');"
                 + "var line=[];if(c.year)line.push(c.year);if(c.format)line.push(fmt(c.format));"
-                + "if(kind==='started'){line.push(c.aired?c.aired+' episode'+(c.aired===1?'':'s')+' out':'');}else{line.push(c.progress+(c.total?'/'+c.total:'')+' watched');}"
-                + "var act=kind==='started'?'<button data-a=\"start\" data-id=\"'+c.id+'\">Start watching</button><button data-a=\"drop\" data-id=\"'+c.id+'\">Drop</button><button data-a=\"ign\" data-id=\"'+c.id+'\">Ignore</button>'"
-                + ":(c.listStatus==='PAUSED'?'<button data-a=\"resume\" data-id=\"'+c.id+'\">Resume</button>':'<button data-a=\"pause\" data-id=\"'+c.id+'\">Pause</button>')+'<button data-a=\"drop\" data-id=\"'+c.id+'\">Drop</button><button data-a=\"ign\" data-id=\"'+c.id+'\">Ignore</button>';"
-                + "return '<div class=\"it\"><img data-a=\"open\" data-id=\"'+c.id+'\" src=\"'+esc(c.cover)+'\" alt=\"\"><div class=\"bd\"><div class=\"ti\" data-a=\"open\" data-id=\"'+c.id+'\">'+esc(c.title)+'</div><div>'+p.join('')+'</div><div class=\"meta\">'+esc(line.filter(Boolean).join(' | '))+'</div><div class=\"ac\">'+act+'</div></div></div>';}"
+                + "if(kind!=='stale'){line.push(c.aired?c.aired+' episode'+(c.aired===1?'':'s')+' out':'');}else{line.push(c.progress+(c.total?'/'+c.total:'')+' watched');}"
+                + "var B=function(a,t){return '<button data-a=\"'+a+'\" data-id=\"'+c.id+'\">'+t+'</button>'};"
+                + "var act;if(kind==='stale')act=(c.listStatus==='PAUSED'?B('resume','Resume'):B('pause','Pause'))+B('drop','Drop')+B('ign','Ignore');"
+                + "else act=(c.listStatus==='PLANNING'?B('start','Start watching')+B('drop','Drop'):'')+B('ign','Ignore');"
+                + "return '<div class=\"it'+(c.note?' n-'+c.note:'')+'\" data-id=\"'+c.id+'\" data-note=\"'+(c.note||'')+'\"><img data-a=\"open\" data-id=\"'+c.id+'\" src=\"'+esc(c.cover)+'\" alt=\"\"><div class=\"bd\"><div class=\"ti\" data-a=\"open\" data-id=\"'+c.id+'\">'+esc(c.title)+'</div><div>'+p.join('')+'</div><div class=\"meta\">'+esc(line.filter(Boolean).join(' | '))+'</div><div class=\"ac\">'+act+'</div></div></div>';}"
+                + "function bub(n,c){return n?'<span class=\"bub '+c+'\">'+n+'</span>':'';}"
                 + "function draw(){if(!D)return;"
-                + "document.getElementById('t1').textContent='Started releasing ('+D.started.length+')';"
-                + "document.getElementById('t2').textContent='Stale ('+D.stale.length+')';"
-                + "document.getElementById('t1').className='tab'+(tab==='started'?' on':'');document.getElementById('t2').className='tab'+(tab==='stale'?' on':'');"
+                + "document.getElementById('t1').innerHTML='Started releasing ('+D.airing.length+')'+bub(D.newStart,'g');"
+                + "document.getElementById('t2').innerHTML='Finished airing ('+D.finished.length+')'+bub(D.newFinish,'b');"
+                + "document.getElementById('t3').textContent='Stale ('+D.stale.length+')';"
+                + "['t1','t2','t3'].forEach(function(id){var e=document.getElementById(id);e.className='tab'+(e.dataset.tab===tab?' on':'')});"
                 + "document.getElementById('daysBox').style.display=tab==='stale'?'inline':'none';document.getElementById('days').value=String(D.staleDays);"
                 + "var u=document.getElementById('unign');u.style.display=D.ignoredCount?'inline-block':'none';u.textContent='Show ignored ('+D.ignoredCount+')';"
                 + "var list=D[tab],o=document.getElementById('out');"
                 + "if(tab==='stale'&&D.staleError){o.innerHTML='<div class=\"note err\">Could not check stale entries: '+esc(D.staleError)+'</div>';return;}"
-                + "if(!list.length){o.innerHTML='<div class=\"note\">'+(tab==='started'?'No Planning anime have started releasing.':'Nothing has been untouched for '+D.staleDays+' days.')+'</div>';return;}"
+                + "if(!list.length){o.innerHTML='<div class=\"note\">'+(tab==='airing'?'No Planning anime are airing right now.':tab==='finished'?'Nothing on your Planning list has finished airing.':'Nothing has been untouched for '+D.staleDays+' days.')+'</div>';return;}"
                 + "o.innerHTML='<div class=\"grid\">'+list.map(function(c){return item(c,tab)}).join('')+'</div>';}"
                 + "window.webview.on('pw:data',function(d){D=d;draw();});"
-                + "window.webview.on('pw:busy',function(b){if(b)document.getElementById('out').style.opacity='.5';else document.getElementById('out').style.opacity='1';});"
+                + "window.webview.on('pw:busy',function(b){document.getElementById('out').style.opacity=b?'.5':'1';});"
                 + "document.addEventListener('click',function(e){var t=e.target.closest('[data-tab],[data-a],#reload,#unign');if(!t)return;"
                 + "if(t.dataset.tab){tab=t.dataset.tab;draw();return;}"
                 + "if(t.id==='reload'){window.webview.send('pw:reload',{});return;}"
                 + "if(t.id==='unign'){window.webview.send('pw:unignore',{});return;}"
                 + "window.webview.send('pw:act',{a:t.dataset.a,id:Number(t.dataset.id)});});"
+                + "document.addEventListener('mouseover',function(e){var c=e.target.closest('.it[data-note]');if(!c||!c.dataset.note)return;"
+                + "var id=Number(c.dataset.id);c.dataset.note='';c.className='it';window.webview.send('pw:seen',{id:id});});"
                 + "document.getElementById('days').addEventListener('change',function(e){window.webview.send('pw:days',{days:Number(e.target.value)});});"
                 + "window.webview.send('pw:ready',{});"
                 + "</script></body></html>"
@@ -201,21 +281,79 @@ function init() {
 
         let busy = false
         let seq = 0
+        function publish() {
+            try {
+                const d = build()
+                d.seq = ++seq
+                dataState.set(d)
+            }
+            catch (e) {
+                console.warn("planning-watch: could not build the page", e)
+                dataState.set({ airing: [], finished: [], stale: [], staleError: String(e && e.message ? e.message : e), staleDays: prefs.staleDays, ignoredCount: 0, newStart: 0, newFinish: 0, seq: ++seq })
+            }
+            drawBadge()
+        }
         function push() {
             busyState.set(true)
             ctx.setTimeout(() => {
-                try {
-                    const d = build()
-                    d.seq = ++seq
-                    dataState.set(d)
-                }
-                catch (e) {
-                    console.warn("planning-watch: could not build the page", e)
-                    dataState.set({ started: [], stale: [], staleError: String(e && e.message ? e.message : e), staleDays: prefs.staleDays, ignoredCount: 0, seq: ++seq })
-                }
+                detect()
+                publish()
                 busyState.set(false)
             }, 20)
         }
+
+        // ---------------------------------------------------------------- bubbles on the sidebar icon
+        const BADGE_CSS = "<style>"
+            + "[data-pw-badge]{position:absolute;top:1px;left:calc(50% + 3px);display:flex;gap:2px;pointer-events:none;z-index:5}"
+            + "[data-pw-badge] i{min-width:16px;height:16px;padding:0 4px;border-radius:9999px;font:800 10px/16px system-ui,sans-serif;font-style:normal;text-align:center;color:#fff;box-shadow:0 0 0 2px #0b0b0f}"
+            + "[data-pw-badge] i.g{background:#22c55e}[data-pw-badge] i.b{background:#3b82f6}"
+            + "</style>"
+        let badgeSig = ""
+        let drawingBadge = false
+        let badgeStarted = 0
+        async function drawBadge() {
+            // a page request that never gets an answer (no page open yet) must not block the next ones
+            if (drawingBadge && Date.now() - badgeStarted < 6000) return
+            drawingBadge = true
+            badgeStarted = Date.now()
+            try {
+                const n = counts()
+                const link = await ctx.dom.queryOne("a[href*=\"planning-watch\"]")
+                if (!link) return
+                let badge = await ctx.dom.queryOne("[data-pw-badge]")
+                const sig = n.start + "/" + n.finish
+                if (badge && sig === badgeSig) return
+                if (!n.start && !n.finish) {
+                    if (badge) badge.remove()
+                    badgeSig = sig
+                    return
+                }
+                if (!badge) {
+                    badge = await ctx.dom.createElement("div")
+                    badge.setAttribute("data-pw-badge", "")
+                    link.append(badge)
+                }
+                badge.setInnerHTML(BADGE_CSS + (n.start ? "<i class=\"g\">" + n.start + "</i>" : "") + (n.finish ? "<i class=\"b\">" + n.finish + "</i>" : ""))
+                badgeSig = sig
+            }
+            catch (e) {
+                console.warn("planning-watch: could not draw the bubbles", e)
+            }
+            finally {
+                drawingBadge = false
+            }
+        }
+
+        // Look for changes now and then, also when the page is not open
+        ctx.setTimeout(() => { detect(); publish() }, 3000)
+        ctx.setInterval(() => {
+            try { $anilist.refreshAnimeCollection() } catch (e) {}
+            detect()
+            publish()
+        }, 15 * 60 * 1000)
+        ctx.setInterval(() => drawBadge(), 3000)
+        ctx.dom.onReady(() => drawBadge())
+        ctx.dom.onMainTabReady(() => { badgeSig = ""; drawBadge() })
 
         wv.channel.on("pw:ready", () => push())
         wv.channel.on("pw:reload", () => {
@@ -231,6 +369,14 @@ function init() {
             ignored = {}
             saveIgnored()
             push()
+        })
+        wv.channel.on("pw:seen", (p) => {
+            const id = Number(p && p.id)
+            if (id && notes[id]) {
+                delete notes[id]
+                saveNotes()
+                publish()
+            }
         })
         wv.channel.on("pw:act", (p) => {
             if (busy || !p || !p.id) return

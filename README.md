@@ -18,3 +18,7 @@ Then reload the page (Ctrl+R) and grant the permissions.
 - storage: remembers the days setting and the ignored entries
 
 Note: Seanime only passes data to plugin pages while an AniList account is logged in.
+
+## Changelog
+
+- 1.1.0: Started releasing now holds only airing shows, with a new Finished airing tab. Green/blue number bubbles on the sidebar icon and tabs, flashing card borders, cleared by hovering.
