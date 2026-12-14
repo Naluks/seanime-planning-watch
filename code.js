@@ -17,7 +17,7 @@ function init() {
                 return fallback
             }
         }
-        const prefs = Object.assign({ staleDays: 30, orders: {} }, load("prefs", {}))
+        const prefs = Object.assign({ staleDays: 30, orders: {}, startSet: true, startOpen: true }, load("prefs", {}))
         if (!prefs.orders) prefs.orders = {}
         let ignored = load("ignored", {})
         let seen = load("seen", {}) // media id -> last known AniList airing status (to notice changes)
@@ -189,7 +189,7 @@ function init() {
                 staleError = getToken() ? String(e && e.message ? e.message : e) : "Seanime has no AniList token, log in to AniList first."
             }
             const n = counts()
-            return { airing: airing, finished: finished, stale: stale, staleError: staleError, staleDays: prefs.staleDays, orders: prefs.orders, ignoredCount: Object.keys(ignored).length, newStart: n.start, newFinish: n.finish }
+            return { airing: airing, finished: finished, stale: stale, staleError: staleError, staleDays: prefs.staleDays, orders: prefs.orders, startSet: !!prefs.startSet, startOpen: !!prefs.startOpen, ignoredCount: Object.keys(ignored).length, newStart: n.start, newFinish: n.finish }
         }
 
         function setStatus(id, status) {
@@ -236,6 +236,7 @@ function init() {
                 + "<h1>Planning Watch</h1><div class=\"sub\">Planning anime that started airing or finished airing, and entries you stopped touching.</div>"
                 + "<div class=\"tabs\"><div class=\"tab on\" id=\"t1\" data-tab=\"airing\"></div><div class=\"tab\" id=\"t2\" data-tab=\"finished\"></div><div class=\"tab\" id=\"t3\" data-tab=\"stale\"></div><span class=\"sp\"></span>"
                 + "<span>Order <select id=\"ord\"></select></span>"
+                + "<span class=\"stp\" title=\"What the Start watching button does\">Start watching: <label><input type=\"checkbox\" id=\"ssSet\"> move to Watching</label> <label><input type=\"checkbox\" id=\"ssOpen\"> open the page</label></span>"
                 + "<span id=\"daysBox\" style=\"display:none\">Untouched for <select id=\"days\"><option>7</option><option>14</option><option>30</option><option>60</option><option>90</option><option>180</option></select> days</span>"
                 + "<button id=\"reload\">Refresh</button><button id=\"unign\" style=\"display:none\"></button></div>"
                 + "<div id=\"out\"><div class=\"note\">Loading...</div></div>"
@@ -270,6 +271,7 @@ function init() {
                 + "var list=D[tab].slice();"
                 + "var key={new:function(c){return -(c.start||c.year*10000)},old:function(c){return c.start||c.year*10000||99999999},title:function(c){return c.title.toLowerCase()},eps:function(c){return -c.aired},score:function(c){return -c.mean},fin:function(c){return -(c.end||c.start||0)},finold:function(c){return c.end||c.start||99999999},most:function(c){return -c.days},least:function(c){return c.days}}[cur];"
                 + "list.sort(function(a,b){var na=a.note?0:1,nb=b.note?0:1;if(na!==nb)return na-nb;var x=key(a),y=key(b);return x<y?-1:x>y?1:0;});"
+                + "document.getElementById('ssSet').checked=!!D.startSet;document.getElementById('ssOpen').checked=!!D.startOpen;"
                 + "var o=document.getElementById('out');"
                 + "if(tab==='stale'&&D.staleError){o.innerHTML='<div class=\"note err\">Could not check stale entries: '+esc(D.staleError)+'</div>';return;}"
                 + "if(!list.length){o.innerHTML='<div class=\"note\">'+(tab==='airing'?'No Planning anime are airing right now.':tab==='finished'?'Nothing on your Planning list has finished airing.':'Nothing has been untouched for '+D.staleDays+' days.')+'</div>';return;}"
@@ -283,6 +285,8 @@ function init() {
                 + "window.webview.send('pw:act',{a:t.dataset.a,id:Number(t.dataset.id)});});"
                 + "document.addEventListener('mouseover',function(e){var c=e.target.closest('.it[data-note]');if(!c||!c.dataset.note)return;"
                 + "var id=Number(c.dataset.id);c.dataset.note='';c.className='it';window.webview.send('pw:seen',{id:id});});"
+                + "function sp(){window.webview.send('pw:startprefs',{set:document.getElementById('ssSet').checked,open:document.getElementById('ssOpen').checked});}"
+                + "document.getElementById('ssSet').addEventListener('change',sp);document.getElementById('ssOpen').addEventListener('change',sp);"
                 + "document.getElementById('ord').addEventListener('change',function(e){D.orders=D.orders||{};D.orders[tab]=e.target.value;draw();window.webview.send('pw:order',{tab:tab,v:e.target.value});});"
                 + "document.getElementById('days').addEventListener('change',function(e){window.webview.send('pw:days',{days:Number(e.target.value)});});"
                 + "window.webview.send('pw:ready',{});"
@@ -377,6 +381,11 @@ function init() {
             try { $anilist.refreshAnimeCollection() } catch (e) {}
             push()
         })
+        wv.channel.on("pw:startprefs", (p) => {
+            prefs.startSet = !!(p && p.set)
+            prefs.startOpen = !!(p && p.open)
+            savePrefs()
+        })
         wv.channel.on("pw:order", (p) => {
             if (p && /^(airing|finished|stale)$/.test(String(p.tab)) && /^[a-z]+$/.test(String(p.v))) {
                 prefs.orders[p.tab] = String(p.v)
@@ -412,6 +421,26 @@ function init() {
                 ignored[id] = true
                 saveIgnored()
                 push()
+                return
+            }
+            if (p.a === "start") {
+                if (!prefs.startSet && !prefs.startOpen) {
+                    ctx.toast.info("Start watching is set to do nothing: tick \"move to Watching\" and/or \"open the page\"")
+                    return
+                }
+                if (prefs.startSet) {
+                    busy = true
+                    try {
+                        setStatus(id, "CURRENT")
+                        ctx.toast.success("Moved to Watching")
+                    }
+                    catch (e) {
+                        ctx.toast.error("Could not update AniList: " + String(e && e.message ? e.message : e))
+                    }
+                    busy = false
+                    push()
+                }
+                if (prefs.startOpen) ctx.screen.navigateTo("/entry", { id: String(id) })
                 return
             }
             const map = { start: "CURRENT", drop: "DROPPED", resume: "CURRENT", pause: "PAUSED" }
