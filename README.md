@@ -68,6 +68,7 @@ Planning Watch adds its own page with the anime you should start or get back to.
 
 ## Changelog
 
+- **1.3.1** - Fixed the status being read wrongly: cards now show how many episodes are out, and "Most episodes out" sorts properly.
 - **1.3.0** - Start watching can move to Watching, open the page, or both.
 - **1.2.0** - Order menu on every tab.
 - **1.1.0** - Airing and Finished tabs, notification bubbles, flashing borders.

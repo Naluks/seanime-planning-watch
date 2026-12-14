@@ -61,8 +61,9 @@ function init() {
             const m = entry.media
             const t = m.title || {}
             let aired = 0
-            if (m.status === "RELEASING") aired = m.nextAiringEpisode && m.nextAiringEpisode.episode ? m.nextAiringEpisode.episode - 1 : 0
-            else if (m.status === "FINISHED") aired = Number(m.episodes) || 0
+            const ms = String(m.status || "") // the status is a special string object: compare it as plain text
+            if (ms === "RELEASING") aired = m.nextAiringEpisode && m.nextAiringEpisode.episode ? m.nextAiringEpisode.episode - 1 : 0
+            else if (ms === "FINISHED") aired = Number(m.episodes) || 0
             const startYear = m.startDate && m.startDate.year ? m.startDate.year : (m.seasonYear || 0)
             return {
                 id: Number(m.id),
