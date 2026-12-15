@@ -217,7 +217,7 @@ function init() {
 
         function html() {
             return "<!doctype html><html><head><meta charset=\"utf-8\"><style>"
-                + ":root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;padding:1.25rem 1.5rem 3rem;background:transparent;color:#e4e4e7;font:14px/1.4 Inter,system-ui,sans-serif}"
+                + ":root{color-scheme:dark}html{overflow:hidden}*{box-sizing:border-box}body{margin:0;padding:1.25rem 1.5rem 3rem;background:transparent;color:#e4e4e7;font:14px/1.4 Inter,system-ui,sans-serif}"
                 + "h1{font-size:1.6rem;margin:0 0 .25rem}.sub{color:#a1a1aa;margin-bottom:1rem}"
                 + ".tabs{display:flex;gap:.5rem;margin:1rem 0;flex-wrap:wrap;align-items:center}"
                 + ".tab{position:relative;padding:.45rem .9rem;border-radius:.6rem;background:rgba(255,255,255,.06);cursor:pointer;border:1px solid rgba(255,255,255,.08);display:flex;align-items:center;gap:.5rem}.tab.on{background:#6152df;border-color:#6152df;color:#fff}"
