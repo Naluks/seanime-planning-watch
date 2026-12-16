@@ -6,15 +6,17 @@ Planning Watch adds its own page with the anime you should start or get back to.
 
 ## Features
 
-### Three tabs
+### Four tabs
 - **Started releasing** - anime on your Planning list that are **airing right now**.
 - **Finished airing** - planned anime that have finished airing, and watching anime that just finished, ready to binge.
+- **New sequels** - sequels of anime on your list (every status except Dropped) that are not on your list yet. Each card shows the sequel's start date (or *No date announced*) and which anime it follows. Cards flash purple when a sequel was **just announced** or **just got a release date**. Manga, novels and one-shots are left out. Buttons: **Add to Planning** (adds it to your AniList Planning list) and **Ignore**.
 - **Stale** - Watching or Paused anime you have not touched on AniList for N days (you choose 7 to 180).
 
 ### Notifications
 - A **green bubble** with a number appears on the sidebar icon when a Planning show **starts releasing**.
+- A **purple bubble** appears when a new sequel is announced or gets a release date.
 - A **blue bubble** appears when a releasing show on your list **finishes**. If both exist you see both, side by side.
-- Each tab shows only its own number and colour. The matching card's **border flashes** in that colour. **Hovering a card clears its flash and its number.**
+- A Seanime message tells you what was found (started airing, finished airing, new sequels), at startup and after each check (every 15 minutes). **While you are watching anime nothing pops up**: it is saved and shown a few seconds after you stop. Each tab shows only its own number and colour. The matching card's **border flashes** in that colour. **Hovering a card clears its flash and its number.**
 
 ### Actions on every card
 - **Start watching**, **Resume / Pause**, **Drop** and **Ignore**.
@@ -52,6 +54,7 @@ Planning Watch adds its own page with the anime you should start or get back to.
 | --- | --- |
 | `anilist` | Reads your list and the airing status of each anime. |
 | `anilist-token`, `database` | Changes the status of an entry when you press a button. |
+| `playback` | Knows when you are watching, so messages wait until you stop. |
 | `storage` | Remembers ignored anime, the notifications, the order and your settings. |
 
 ## How to use it
@@ -68,6 +71,7 @@ Planning Watch adds its own page with the anime you should start or get back to.
 
 ## Changelog
 
+- **1.4.0** - New **New sequels** tab: sequels of anime on your list, with an Add to Planning button, a purple sidebar bubble, flashing cards and a Seanime message when one is announced or gets a release date. Messages for started / finished airing and new sequels now wait until you stop watching. New permission: `playback` (grant it again).
 - **1.3.2** - Fixed the page flickering / cards shaking on long lists (the page no longer shows its own scrollbar, which could make the layout flip back and forth).
 - **1.3.1** - Fixed the status being read wrongly: cards now show how many episodes are out, and "Most episodes out" sorts properly.
 - **1.3.0** - Start watching can move to Watching, open the page, or both.

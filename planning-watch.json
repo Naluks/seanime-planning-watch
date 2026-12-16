@@ -1,11 +1,11 @@
 {
   "id": "planning-watch",
   "name": "Planning Watch",
-  "version": "1.3.2",
+  "version": "1.4.0",
   "manifestURI": "https://raw.githubusercontent.com/Naluks/seanime-planning-watch/main/planning-watch.json",
   "language": "javascript",
   "type": "plugin",
-  "description": "A page with a sidebar icon that flags Planning anime that have started releasing, and Watching/Paused entries you have not touched for a while, with drop and resume buttons.",
+  "description": "A page with a sidebar icon that flags Planning anime that have started releasing, new sequels of anime on your list, and Watching/Paused entries you have not touched for a while, with drop and resume buttons.",
   "author": "Naluks",
   "icon": "https://raw.githubusercontent.com/Naluks/seanime-planning-watch/main/icon.png",
   "website": "https://github.com/Naluks/seanime-planning-watch",
@@ -20,7 +20,8 @@
         "storage",
         "anilist",
         "database",
-        "anilist-token"
+        "anilist-token",
+        "playback"
       ],
       "allow": {}
     }
