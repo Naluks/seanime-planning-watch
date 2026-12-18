@@ -4,6 +4,14 @@
 
 Planning Watch adds its own page with the anime you should start or get back to. It tells you the moment a planned show starts airing and when an airing show finishes, with notification bubbles on the sidebar icon.
 
+| | |
+| --- | --- |
+| **ID** | `planning-watch` |
+| **Author** | Naluks |
+| **Language** | Multi-language, written in JavaScript |
+| **Manifest URL** | `https://raw.githubusercontent.com/Naluks/seanime-planning-watch/main/planning-watch.json` |
+| **Website** | https://github.com/Naluks/seanime-planning-watch |
+
 ## Features
 
 ### Four tabs
