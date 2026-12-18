@@ -29,7 +29,7 @@ Planning Watch adds its own page with the anime you should start or get back to.
 ### Actions on every card
 - **Start watching**, **Resume / Pause**, **Drop** and **Ignore**.
 - **Start watching** can **move the anime to Watching**, **open the anime page**, or **both**. Two tick boxes in the toolbar choose, and the choice is remembered.
-- An **Order** menu on each tab: start date, finish date, title, episodes out or score; the Stale tab sorts by days untouched, up or down.
+- An **Order** menu on each tab: start date, newest announcement (New sequels), finish date, title, episodes out or score; the Stale tab sorts by days untouched, up or down.
 - Click a cover or title to open the anime page.
 
 ## Requirements
@@ -79,6 +79,7 @@ Planning Watch adds its own page with the anime you should start or get back to.
 
 ## Changelog
 
+- **1.5.0** - New **Newest announcement** order on the New sequels tab: the sequels added to AniList most recently come first (AniList numbers its entries in the order they were created, so the highest id is the newest announcement).
 - **1.4.0** - New **New sequels** tab: sequels of anime on your list, with an Add to Planning button, a purple sidebar bubble, flashing cards and a Seanime message when one is announced or gets a release date. Messages for started / finished airing and new sequels now wait until you stop watching. New permission: `playback` (grant it again).
 - **1.3.2** - Fixed the page flickering / cards shaking on long lists (the page no longer shows its own scrollbar, which could make the layout flip back and forth).
 - **1.3.1** - Fixed the status being read wrongly: cards now show how many episodes are out, and "Most episodes out" sorts properly.
