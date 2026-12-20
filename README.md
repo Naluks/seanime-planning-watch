@@ -79,6 +79,7 @@ Planning Watch adds its own page with the anime you should start or get back to.
 
 ## Changelog
 
+- **1.5.1** - Fixed: hovering a highlighted notice (e.g. a just-finished anime) made it disappear from the list or jump down it. A notice you have looked at now keeps its place and stays in its tab until you reload the page.
 - **1.5.0** - New **Newest announcement** order on the New sequels tab: the sequels added to AniList most recently come first (AniList numbers its entries in the order they were created, so the highest id is the newest announcement).
 - **1.4.0** - New **New sequels** tab: sequels of anime on your list, with an Add to Planning button, a purple sidebar bubble, flashing cards and a Seanime message when one is announced or gets a release date. Messages for started / finished airing and new sequels now wait until you stop watching. New permission: `playback` (grant it again).
 - **1.3.2** - Fixed the page flickering / cards shaking on long lists (the page no longer shows its own scrollbar, which could make the layout flip back and forth).

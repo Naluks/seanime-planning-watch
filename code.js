@@ -21,6 +21,7 @@ function init() {
         if (!prefs.orders) prefs.orders = {}
         let ignored = load("ignored", {})
         let seen = load("seen", {}) // media id -> last known AniList airing status (to notice changes)
+        const keptSeen = {} // ids whose notice you already looked at in this session: they stay in their list and place until reload
         let notes = load("notes", {}) // media id -> { type: "start" | "finish", at }
         let baselined = !!load("baselined", false)
         let seqSeen = load("seqSeen", {}) // sequel id -> { dated } (what we already told you about)
@@ -339,7 +340,7 @@ function init() {
                 c.note = note ? note.type : ""
                 if (c.listStatus === "PLANNING" && c.mediaStatus === "RELEASING") airing.push(c)
                 else if (c.listStatus === "PLANNING" && c.mediaStatus === "FINISHED") finished.push(c)
-                else if (c.note === "finish") finished.push(c)
+                else if (c.note === "finish" || keptSeen[c.id] === "finish") finished.push(c)
                 if (c.listStatus === "CURRENT" || c.listStatus === "PAUSED") candidates.push(c)
             }
             const byNote = (a, b) => (a.note ? 0 : 1) - (b.note ? 0 : 1) || b.year - a.year
@@ -439,7 +440,7 @@ function init() {
                 + "<button id=\"reload\">Refresh</button><button id=\"unign\" style=\"display:none\"></button></div>"
                 + "<div id=\"out\"><div class=\"note\">Loading...</div></div>"
                 + "<script>"
-                + "var D=null,tab='airing';"
+                + "var D=null,tab='airing',SEEN={};"
                 + "function esc(s){return String(s).replace(/[&<>\"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[c]})}"
                 + "function fmt(f){return ({TV:'TV',TV_SHORT:'TV short',MOVIE:'Movie',SPECIAL:'Special',OVA:'OVA',ONA:'ONA'})[f]||f}"
                 + "var LS={PLANNING:'Planning',CURRENT:'Watching',PAUSED:'Paused',COMPLETED:'Completed',REPEATING:'Rewatching',DROPPED:'Dropped'};"
@@ -471,7 +472,7 @@ function init() {
                 + "os.innerHTML=OPT[tab].map(function(x){return '<option value=\"'+x[0]+'\"'+(x[0]===cur?' selected':'')+'>'+x[1]+'</option>'}).join('');"
                 + "var list=(tab==='seq'?D.sequels:D[tab]).slice();"
                 + "var key={new:function(c){return -(c.start||c.year*10000)},old:function(c){return c.start||c.year*10000||99999999},title:function(c){return c.title.toLowerCase()},eps:function(c){return -c.aired},score:function(c){return -c.mean},fin:function(c){return -(c.end||c.start||0)},finold:function(c){return c.end||c.start||99999999},ann:function(c){return -c.id},most:function(c){return -c.days},least:function(c){return c.days}}[cur];"
-                + "list.sort(function(a,b){var na=a.note?0:1,nb=b.note?0:1;if(na!==nb)return na-nb;var x=key(a),y=key(b);return x<y?-1:x>y?1:0;});"
+                + "list.sort(function(a,b){var na=(a.note||SEEN[a.id])?0:1,nb=(b.note||SEEN[b.id])?0:1;if(na!==nb)return na-nb;var x=key(a),y=key(b);return x<y?-1:x>y?1:0;});"
                 + "document.getElementById('ssSet').checked=!!D.startSet;document.getElementById('ssOpen').checked=!!D.startOpen;"
                 + "var o=document.getElementById('out');"
                 + "if(tab==='seq'&&D.seqError){o.innerHTML='<div class=\"note err\">Could not read your sequels: '+esc(D.seqError)+'</div>';return;}"
@@ -486,7 +487,7 @@ function init() {
                 + "if(t.id==='unign'){window.webview.send('pw:unignore',{});return;}"
                 + "window.webview.send('pw:act',{a:t.dataset.a,id:Number(t.dataset.id)});});"
                 + "document.addEventListener('mouseover',function(e){var c=e.target.closest('.it[data-note]');if(!c||!c.dataset.note)return;"
-                + "var id=Number(c.dataset.id);c.dataset.note='';c.className='it';window.webview.send('pw:seen',{id:id});});"
+                + "var id=Number(c.dataset.id);SEEN[id]=1;c.dataset.note='';c.className='it';window.webview.send('pw:seen',{id:id});});"
                 + "function sp(){window.webview.send('pw:startprefs',{set:document.getElementById('ssSet').checked,open:document.getElementById('ssOpen').checked});}"
                 + "document.getElementById('ssSet').addEventListener('change',sp);document.getElementById('ssOpen').addEventListener('change',sp);"
                 + "document.getElementById('ord').addEventListener('change',function(e){D.orders=D.orders||{};D.orders[tab]=e.target.value;draw();window.webview.send('pw:order',{tab:tab,v:e.target.value});});"
@@ -610,6 +611,7 @@ function init() {
         wv.channel.on("pw:seen", (p) => {
             const id = Number(p && p.id)
             if (id && notes[id]) {
+                keptSeen[id] = notes[id].type
                 delete notes[id]
                 saveNotes()
                 publish()
